@@ -250,6 +250,9 @@ function fp(v){if(v==null||isNaN(v))return'0,00%';return Number(v).toFixed(2).re
 function fp2(v){if(v==null||isNaN(v))return'0,00';return Number(v).toFixed(2).replace('.',',');}
 function fn(n){return n==null?'0':Number(n).toLocaleString('pt-BR')}
 function mk(d){return d?d.substring(0,7):null}
+// Regra financeira única: ganho bruto positivo REDUZ perdas.
+function invContrib(saldo){return -(Number(saldo)||0);}
+function consolidadoValor(q,saldo,d,rb,ab){return (q||0)+invContrib(saldo)+(d||0)+(rb||0)-(ab||0);}
 // Converte data ISO (aaaa-mm-dd) para dd/mm/aaaa (formato BR)
 function fmtD(d){
   if(!d)return'-';
@@ -807,12 +810,13 @@ function renderI(){
   var fi=filtrar(D.i);
   var vT=vendaTotal();
   var vL=vendaLoja();
+  var vR=vendaRede();
   var fiPerda=fi.filter(function(r){return r[7]==='PERDA';});
   var fiGanho=fi.filter(function(r){return r[7]==='GANHO';});
   var perdaT=fiPerda.reduce(function(s,r){return s+Math.abs(r[6]||0)},0);
   var ganhoT=fiGanho.reduce(function(s,r){return s+(r[6]||0)},0);
-  var saldoT=ganhoT-perdaT;
-  var iP=vT?(Math.abs(saldoT)/vT*100):0;
+  var saldoT=fi.reduce(function(s,r){return s+(r[6]||0);},0);
+  var iP=vT?(invContrib(saldoT)/vT*100):0;
 
   var items=[
     {label:'Perda (R$)',value:fmt(-perdaT),cls:'bad'},
@@ -833,7 +837,7 @@ function renderI(){
   document.getElementById('tIL').innerHTML='<div class="ct2">Top Lojas \u2014 Invent\u00e1rio</div>'+tblHTML(['Pos','Loja','Perda (R$)','Ganho (R$)','Saldo (R$)','% Inv/Vnd'],lTop.map(function(e,i){
     var li=parseInt(e[0]);
     var p=lPerda[li]||0;var g=lGanho[li]||0;
-    var s=Math.abs(lSaldo[li]||0);
+    var s=invContrib(lSaldo[li]);
     var pv=vL[li]?(s/vL[li]*100):0;
     return[td(i+1,'pos'),td(D.l[li],'ln'),td(fmt(-Math.abs(p)),'pc-b'),td(fmt(g),'vc'),td(fmt(lSaldo[li]||0),(lSaldo[li]||0)<0?'pc-b':'pc-g'),td(fp(pv),'pc')];
   }));
@@ -847,8 +851,8 @@ function renderI(){
   document.getElementById('tIR').innerHTML='<div class="ct2">Top Redes \u2014 Invent\u00e1rio</div>'+tblHTML(['Pos','Rede','Perda (R$)','Ganho (R$)','Saldo (R$)','% Inv/Vnd'],rTop.map(function(e,i){
     var ri=parseInt(e[0]);
     var p=rPerda[ri]||0;var g=rGanho[ri]||0;
-    var s=Math.abs(rSaldo[ri]||0);
-    var pv=vT?(s/vT*100):0;
+    var s=invContrib(rSaldo[ri]);
+    var pv=vR[ri]?(s/vR[ri]*100):0;
     return[td(i+1,'pos'),td(D.r[ri],'ln'),td(fmt(-Math.abs(p)),'pc-b'),td(fmt(g),'vc'),td(fmt(rSaldo[ri]||0),(rSaldo[ri]||0)<0?'pc-b':'pc-g'),td(fp(pv),'pc')];
   }));
 
@@ -892,7 +896,7 @@ function renderI(){
     var ld=MO.map(function(m){
       var p2=fiPerda.filter(function(r){return mk(r[0])===m;}).reduce(function(s,r){return s+Math.abs(r[6]||0)},0);
       var g=fiGanho.filter(function(r){return mk(r[0])===m;}).reduce(function(s,r){return s+(r[6]||0)},0);
-      var sAbs=Math.abs(g-p2);
+      var sAbs=invContrib(fi.filter(function(r){return mk(r[0])===m;}).reduce(function(s,r){return s+(r[6]||0);},0));
       var mv=vMI[m]||0;
       return{m:m,l:ML[m],s:sAbs,p:mv?(sAbs/mv*100):0};
     });
@@ -992,7 +996,7 @@ function renderR(){
 
 // ── RENDER CONSOLIDADO ──
 // Descontos = ONLY motivos DIFERENCA DE PRECO and PROXIMO AO VENCIMENTO
-// BUG FIX 3: Invent\u00e1rio = |SALDO| not sum(|VALOR|)
+// Inventário financeiro = -saldo bruto; ganho subtrai e perda soma.
 function renderC(){
   var fq=filtrar(D.q);if(E.mq.length)fq=fq.filter(function(r){return E.mq.indexOf(r[6])>=0;});
   var fdAll=filtrar(D.d);
@@ -1006,7 +1010,7 @@ function renderC(){
   var qT=fq.reduce(function(s,r){return s+r[7]},0);
   // Saldo de inventario com SINAL: GANHO=+ / PERDA=-  ->  contribuicao de perda = -saldo
   // (ganho entra negativo e REDUZ o total; nao pode ser somado como quebra)
-  var iLoss=-fi.reduce(function(s,r){return s+(r[6]||0)},0);
+  var iLoss=invContrib(fi.reduce(function(s,r){return s+(r[6]||0)},0));
   var dT=fd.reduce(function(s,r){return s+r[4]},0);
   var rT=fr.reduce(function(s,r){return s+r[7]},0);
   var totalT=qT+iLoss+dT+rT;
@@ -1033,14 +1037,14 @@ function renderC(){
   document.getElementById('hdrPer').textContent='Consolidado L\u00edq '+fp(tp)+' | Meta '+fp(meta);
   var ab=abatByLojaRede();
 
-  // Per-Loja table — FIX 3: use SALDO then abs, not sum of abs
+  // Por loja: contribuição financeira = -saldo bruto.
   var lQ=agg(fq,1,7);
   var lISaldo={};fi.forEach(function(r){lISaldo[r[1]]=(lISaldo[r[1]]||0)+(r[6]||0);});
   var lD=agg(fd,1,4);
   var lRAgg=agg(fr,1,7);
 
   var lArr=D.l.map(function(name,li){
-    var q=lQ[li]||0;var inv=-(lISaldo[li]||0);var d=lD[li]||0;var rb=lRAgg[li]||0;
+    var q=lQ[li]||0;var inv=invContrib(lISaldo[li]);var d=lD[li]||0;var rb=lRAgg[li]||0;
     var abt=ab.byL[li]||0;
     var tot=q+inv+d+rb-abt;
     var vl=vL[li]||0;
@@ -1062,14 +1066,14 @@ function renderC(){
     '<div class="tw" style="max-height:400px;overflow-y:auto"><table><thead><tr>'+hdrs.map(function(h){return'<th>'+h+'</th>';}).join('')+'</tr></thead>'+
     '<tbody><tr class="sticky-total">'+totalRow.join('')+'</tr>'+dataRows.map(function(r){return'<tr>'+r.join('')+'</tr>';}).join('')+'</tbody></table></div>';
 
-  // Per-Rede table — FIX 3: same pattern
+  // Por rede: mesma contribuição financeira com sinal.
   var rQ=agg(fq,2,7);
   var rISaldo={};fi.forEach(function(r){rISaldo[r[2]]=(rISaldo[r[2]]||0)+(r[6]||0);});
   var rD=agg(fd,2,4);
   var rRAgg=agg(fr,2,7);
 
   var rArr=D.r.map(function(name,ri){
-    var q=rQ[ri]||0;var inv=-(rISaldo[ri]||0);var d=rD[ri]||0;var rb=rRAgg[ri]||0;
+    var q=rQ[ri]||0;var inv=invContrib(rISaldo[ri]);var d=rD[ri]||0;var rb=rRAgg[ri]||0;
     var abt=ab.byR[ri]||0;
     var tot=q+inv+d+rb-abt;
     var vl=vR[ri]||0;
@@ -1091,7 +1095,7 @@ function renderC(){
     '<tbody><tr class="sticky-total">'+rTotalRow.join('')+'</tr>'+rDataRows.map(function(r){return'<tr>'+r.join('')+'</tr>';}).join('')+'</tbody></table></div>';
   document.getElementById('tCDet').innerHTML='<div class="ct2">Consolidado por Rede</div>'+rHTML;
 
-  // CHART Consolidado Mensal — FIX 3: use |SALDO| not sum(|VALOR|)
+  // Gráfico: contribuição financeira do inventário = -saldo bruto.
   var el=document.getElementById('chC');
   if(el&&typeof echarts!=='undefined'){
     if(charts.c)charts.c.dispose();
@@ -1101,7 +1105,7 @@ function renderC(){
     var ld=MO.map(function(m){
       var q=fq.filter(function(r){return mk(r[0])===m;}).reduce(function(s,r){return s+r[7]},0);
       // mensal: saldo com sinal (ganho negativo reduz o consolidado)
-      var inv=-fi.filter(function(r){return mk(r[0])===m;}).reduce(function(s,r){return s+(r[6]||0)},0);
+      var inv=invContrib(fi.filter(function(r){return mk(r[0])===m;}).reduce(function(s,r){return s+(r[6]||0)},0));
       var d=fd.filter(function(r){return mk(r[0])===m;}).reduce(function(s,r){return s+r[4]},0);
       var rb=fr.filter(function(r){return mk(r[0])===m;}).reduce(function(s,r){return s+r[7]},0);
       var v=vM[m]||0;var ab=abM[m]||0;var liq=q+inv+d+rb-ab;
@@ -1127,14 +1131,15 @@ function renderC(){
 }
 
 // ── RENDER COMPARATIVO MENSAL ──
-// FIX 3: Invent\u00e1rio = |SALDO| not sum(|VALOR|) — already correct here
+// Mesma regra do Consolidado: inventário = -saldo bruto, inclusive quando negativo.
 function renderCM(){
   var fq=filtrar(D.q);if(E.mq.length)fq=fq.filter(function(r){return E.mq.indexOf(r[6])>=0;});
-  var fdAll=filtrar(D.d);if(E.md.length)fdAll=fdAll.filter(function(r){return E.md.indexOf(r[6])>=0;});
-  var fdCons=fdAll.filter(function(r){return isDP(r[6])||isPV(r[6]);});
+  var fdBase=filtrar(D.d);
+  var fdAll=fdBase;if(E.md.length)fdAll=fdAll.filter(function(r){return E.md.indexOf(r[6])>=0;});
+  var fdCons=fdBase.filter(function(r){return isDP(r[6])||isPV(r[6]);});
   var fi=filtrar(D.i);
   var fr=filtrar(D.rb);
-  var fv=filtrar(D.v);
+  var fv=filtrarV();
   var mAb=abatMensal();
 
   var mQ={},mV={},mD={},mDd={},mDv={},mI={},mR={};
@@ -1142,34 +1147,47 @@ function renderCM(){
   fq.forEach(function(r){var k=mk(r[0]);if(k&&mQ.hasOwnProperty(k))mQ[k]+=r[7];});
   fv.forEach(function(r){var k=mk(r[0]);if(k&&mV.hasOwnProperty(k))mV[k]+=r[3];});
   fdCons.forEach(function(r){var k=mk(r[0]);if(k&&mD.hasOwnProperty(k)){mD[k]+=r[4];if(isDP(r[6]))mDd[k]+=r[4];if(isPV(r[6]))mDv[k]+=r[4];}});
-  // FIX 3: Inventario = PERDA subtracts, GANHO adds, then use abs for %
-  fi.forEach(function(r){var k=mk(r[0]);if(k&&mI.hasOwnProperty(k)){if(r[7]==='PERDA')mI[k]-=Math.abs(r[6]||0);else mI[k]+=(r[6]||0);}});
+  // Acumula o saldo exatamente como na base; invContrib aplica o sinal financeiro.
+  fi.forEach(function(r){var k=mk(r[0]);if(k&&mI.hasOwnProperty(k))mI[k]+=(r[6]||0);});
   fr.forEach(function(r){var k=mk(r[0]);if(k&&mR.hasOwnProperty(k))mR[k]+=r[7];});
 
+  var ativos={};
+  [fq,fdBase,fi,fr,fv].forEach(function(arr){arr.forEach(function(r){var m=mk(r[0]);if(m)ativos[m]=true;});});
+  Object.keys(mAb).forEach(function(m){if(mAb[m])ativos[m]=true;});
+  var mesesMedia=MO.filter(function(m){return ativos[m]&&(!E.ini||m>=mk(E.ini))&&(!E.fim||m<=mk(E.fim));});
+  function mediaIndicador(r){
+    if(!mesesMedia.length)return 0;
+    if(r.t==='p'){
+      var venda=mesesMedia.reduce(function(t,m){return t+mV[m];},0);
+      var val=mesesMedia.reduce(function(t,m){return t+r.n(m);},0);
+      return venda?(val/venda*100-(r.meta?meta:0)):0;
+    }
+    return mesesMedia.reduce(function(t,m){return t+r.v(m);},0)/mesesMedia.length;
+  }
   var rowsQ=[
     {l:'Quebra (R$)',t:'m',v:function(m){return mQ[m];}},
-    {l:'Quebra %',t:'p',v:function(m){return mV[m]?(mQ[m]/mV[m]*100):0;}},
-    {l:'Invent\u00e1rio (R$)',t:'m',v:function(m){return Math.abs(mI[m]);}},
-    {l:'Invent\u00e1rio %',t:'p',v:function(m){return mV[m]?(Math.abs(mI[m])/mV[m]*100):0;}},
+    {l:'Quebra %',t:'p',n:function(m){return mQ[m];},v:function(m){return mV[m]?(mQ[m]/mV[m]*100):0;}},
+    {l:'Invent\u00e1rio (R$)',t:'m',v:function(m){return invContrib(mI[m]);}},
+    {l:'Invent\u00e1rio %',t:'p',n:function(m){return invContrib(mI[m]);},v:function(m){return mV[m]?(invContrib(mI[m])/mV[m]*100):0;}},
     {l:'Rebaixa (R$)',t:'m',v:function(m){return mR[m];}},
-    {l:'Rebaixa %',t:'p',v:function(m){return mV[m]?(mR[m]/mV[m]*100):0;}},
+    {l:'Rebaixa %',t:'p',n:function(m){return mR[m];},v:function(m){return mV[m]?(mR[m]/mV[m]*100):0;}},
     {l:'Desc.Dif Pre\u00e7o (R$)',t:'m',v:function(m){return mDd[m];}},
-    {l:'Desc.Dif Pre\u00e7o %',t:'p',v:function(m){return mV[m]?(mDd[m]/mV[m]*100):0;}},
+    {l:'Desc.Dif Pre\u00e7o %',t:'p',n:function(m){return mDd[m];},v:function(m){return mV[m]?(mDd[m]/mV[m]*100):0;}},
     {l:'Desc.Pr\u00f3x.Venc. (R$)',t:'m',v:function(m){return mDv[m];}},
-    {l:'Desc.Pr\u00f3x.Venc. %',t:'p',v:function(m){return mV[m]?(mDv[m]/mV[m]*100):0;}},
+    {l:'Desc.Pr\u00f3x.Venc. %',t:'p',n:function(m){return mDv[m];},v:function(m){return mV[m]?(mDv[m]/mV[m]*100):0;}},
     {l:'Abatimento (R$)',t:'m',v:function(m){return mAb[m]||0;}},
-    {l:'Abatimento %',t:'p',v:function(m){return mV[m]?((mAb[m]||0)/mV[m]*100):0;}},
-    {l:'Consolidado L\u00edq (R$)',t:'m',v:function(m){return mQ[m]+Math.abs(mI[m])+mR[m]+mDd[m]+mDv[m]-(mAb[m]||0);}},
-    {l:'Consolidado L\u00edq %',t:'p',v:function(m){var c=mQ[m]+Math.abs(mI[m])+mR[m]+mDd[m]+mDv[m]-(mAb[m]||0);return mV[m]?(c/mV[m]*100):0;}},
-    {l:'Dif. Meta',t:'p',v:function(m){var c=mQ[m]+Math.abs(mI[m])+mR[m]+mDd[m]+mDv[m]-(mAb[m]||0);return mV[m]?(c/mV[m]*100-meta):0;}}
+    {l:'Abatimento %',t:'p',n:function(m){return mAb[m]||0;},v:function(m){return mV[m]?((mAb[m]||0)/mV[m]*100):0;}},
+    {l:'Consolidado L\u00edq (R$)',t:'m',v:function(m){return consolidadoValor(mQ[m],mI[m],mD[m],mR[m],mAb[m]);}},
+    {l:'Consolidado L\u00edq %',t:'p',n:function(m){return consolidadoValor(mQ[m],mI[m],mD[m],mR[m],mAb[m]);},v:function(m){var c=consolidadoValor(mQ[m],mI[m],mD[m],mR[m],mAb[m]);return mV[m]?(c/mV[m]*100):0;}},
+    {l:'Dif. Meta',t:'p',n:function(m){return consolidadoValor(mQ[m],mI[m],mD[m],mR[m],mAb[m]);},meta:true,v:function(m){var c=consolidadoValor(mQ[m],mI[m],mD[m],mR[m],mAb[m]);return mV[m]?(c/mV[m]*100-meta):0;}}
   ];
 
   function cmFmt(t,val){return t==='p'?fp(val):fmt(val);}
   function cmRows(rows){
-    var h='<table class="cmpt"><thead><tr><th>Indicador</th>'+MO.map(function(m){return'<th>'+ML[m]+'</th>';}).join('')+'<th>M\u00e9dia</th></tr></thead><tbody>';
+    var h='<table class="cmpt"><thead><tr><th>Indicador</th>'+MO.map(function(m){return'<th>'+ML[m]+'</th>';}).join('')+'<th title="Média R$: soma / meses com dados no filtro. Média %: soma do indicador / soma das vendas. Meses considerados: '+mesesMedia.length+'">M\u00e9dia</th></tr></thead><tbody>';
     rows.forEach(function(r){
       var vals=MO.map(function(m){return r.v(m);});
-      var avg=vals.length?vals.reduce(function(s,x){return s+x;},0)/vals.length:0;
+      var avg=mediaIndicador(r);
       h+='<tr><td class="rl">'+r.l+'</td>'+MO.map(function(m,idx){var val=vals[idx];var hi=(avg!==0&&val>avg)?' class="cm-hi"':'';return'<td'+hi+'>'+cmFmt(r.t,val)+'</td>';}).join('')+'<td class="cm-avg">'+cmFmt(r.t,avg)+'</td></tr>';
     });
     return h+'</tbody></table>';
@@ -1185,8 +1203,8 @@ function renderCM(){
     {l:'Desconto Total (R$)',t:'m',v:function(m){return mDAll[m];}},
     {l:'Desc.Dif.Pre\u00e7o (R$)',t:'m',v:function(m){return mDdAll[m];}},
     {l:'Desc.Pr\u00f3x.Venc. (R$)',t:'m',v:function(m){return mDvAll[m];}},
-    {l:'Desc.Dif.Pre\u00e7o %',t:'p',v:function(m){return mV[m]?(mDdAll[m]/mV[m]*100):0;}},
-    {l:'Desc.Pr\u00f3x.Venc. %',t:'p',v:function(m){return mV[m]?(mDvAll[m]/mV[m]*100):0;}}
+    {l:'Desc.Dif.Pre\u00e7o %',t:'p',n:function(m){return mDdAll[m];},v:function(m){return mV[m]?(mDdAll[m]/mV[m]*100):0;}},
+    {l:'Desc.Pr\u00f3x.Venc. %',t:'p',n:function(m){return mDvAll[m];},v:function(m){return mV[m]?(mDvAll[m]/mV[m]*100):0;}}
   ];
   document.getElementById('tCMD').innerHTML=cmRows(rowsD);
 
@@ -1196,7 +1214,7 @@ function renderCM(){
     if(charts.cm)charts.cm.dispose();
     charts.cm=echarts.init(el);
     var ld=MO.map(function(m){
-      var c=mQ[m]+Math.abs(mI[m])+mR[m]+mDd[m]+mDv[m]-(mAb[m]||0);
+      var c=consolidadoValor(mQ[m],mI[m],mD[m],mR[m],mAb[m]);
       var cp=mV[m]?(c/mV[m]*100):0;
       return{l:ML[m],q:mQ[m],d:mD[m],c:c,cp:cp};
     });
@@ -1682,15 +1700,30 @@ function csvExport(){
     rows=cl.map(function(it){var r=it.r,rec=it.rec;return[D.l[r[1]],r[0],r[3],D.p[r[4]]||'',r[5],D.f[r[8]]||'',r[7],(rec.origem||''),(rec.pago==='sim'?'Sim':'Nao'),fmap2[rec.forma]||'',rec.dpag||'',rec.nf||''].map(escCSV).join(';');});
     nm='contaminados.csv';
   }else if(t==='tabCS'){csvConsulta();return;}
+  else if(t==='tabCM'){
+    renderCM();
+    var all=[];
+    ['tCMQ','tCMD'].forEach(function(id){
+      var table=document.getElementById(id).querySelector('table');
+      if(!table)return;
+      if(all.length)all.push('');
+      table.querySelectorAll('tr').forEach(function(tr){all.push(Array.from(tr.cells).map(function(c){return escCSV(c.textContent);}).join(';'));});
+    });
+    if(all.length)dlCSV(all.join('\n'),'comparativo_mensal.csv');
+    return;
+  }
   else{
     var lo={};
     function ens(li){if(!lo[li])lo[li]={q:0,d:0,i:0,rb:0};return lo[li];}
-    filtrar(D.q).forEach(function(r){ens(r[1]).q+=r[7];});
+    var csvQ=filtrar(D.q);if(E.mq.length)csvQ=csvQ.filter(function(r){return E.mq.indexOf(r[6])>=0;});
+    csvQ.forEach(function(r){ens(r[1]).q+=r[7];});
     filtrar(D.d).forEach(function(r){if(isDP(r[6])||isPV(r[6]))ens(r[1]).d+=r[4];});
     filtrar(D.i).forEach(function(r){ens(r[1]).i+=r[6];});
     filtrar(D.rb).forEach(function(r){ens(r[1]).rb+=r[7];});
-    hdr='Loja;Rede;Quebra;Descontos;Inventario;Rebaixa';
-    rows=Object.keys(lo).map(function(li){var o=lo[li];var ri=redeIdx(parseInt(li));return[D.l[li],D.r[ri]||'',o.q,o.d,o.i,o.rb].map(escCSV).join(';');});
+    var csvAb=abatByLojaRede();var csvV=vendaLoja();
+    D.l.forEach(function(n,li){var ri=redeIdx(li);if(E.loja.length&&E.loja.indexOf(li)<0)return;if(E.rede.length&&E.rede.indexOf(ri)<0)return;ens(li);});
+    hdr='Loja;Rede;Quebra;Descontos;Inventario;Rebaixa;Abatimento;ConsolidadoLiquido;Venda;ConsolidadoPct';
+    rows=Object.keys(lo).map(function(li){var o=lo[li];var ri=redeIdx(parseInt(li));var ab=csvAb.byL[li]||0;var venda=csvV[li]||0;var total=consolidadoValor(o.q,o.i,o.d,o.rb,ab);return[D.l[li],D.r[ri]||'',o.q,o.d,invContrib(o.i),o.rb,ab,total,venda,venda?(total/venda*100):0].map(escCSV).join(';');});
     nm='consolidado.csv';
   }
   if(hdr)dlCSV(hdr+'\n'+rows.join('\n'),nm);
