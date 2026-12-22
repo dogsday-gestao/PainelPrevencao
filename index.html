@@ -1793,7 +1793,7 @@ function reuniaoExport(){
   try{
     var fq=filtrar(D.q); if(E.mq.length)fq=fq.filter(function(r){return E.mq.indexOf(r[6])>=0;});
     var fd=filtrar(D.d).filter(function(r){return isDP(r[6])||isPV(r[6]);});
-    var fi=filtrar(D.i), fr=filtrar(D.rb), fv=filtrarV();
+    var fi=filtrar(D.i), fr=filtrar(D.rb), fv=filtrarV(); var fdAll=filtrar(D.d);
     var vT=fv.reduce(function(s,r){return s+(r[3]||0);},0);
     var qT=fq.reduce(function(s,r){return s+(r[7]||0);},0);
     var iSaldo=fi.reduce(function(s,r){return s+(r[6]||0);},0);
@@ -1811,11 +1811,11 @@ function reuniaoExport(){
       var ab=(abat.byR&&abat.byR[ri])||0;
       var v=fv.filter(function(r){return r[2]===ri;}).reduce(function(s,r){return s+(r[3]||0);},0);
       var tot=q+inv+d+rb-ab;
-      return {regional:D.r[ri],quebra:q,quebra_pct:v?q/v*100:0,inventario:inv,descontos:d,rebaixa:rb,abatimento:ab,consolidado:tot,consolidado_pct:v?tot/v*100:0,venda:v,dif_meta:(v?tot/v*100:0)-meta};
+      return {regional:D.r[ri],quebra:q,quebra_pct:v?q/v*100:0,inventario:inv,descontos:d,rebaixa:rb,abatimento:ab,consolidado:tot,consolidado_pct:v?tot/v*100:0,venda:v,desc_total:fdAll.filter(function(r){return r[2]===ri;}).reduce(function(s,r){return s+(r[4]||0);},0),dif_meta:(v?tot/v*100:0)-meta};
     }
     var redes=E.rede.length?E.rede.slice():(E.loja.length?Array.from(new Set(E.loja.map(function(li){return redeIdx(li);}))).sort(function(a,b){return a-b;}):D.r.map(function(_,i){return i;}));
     var regionais=redes.map(rowReg);
-    var rede={regional:'REDE',quebra:qT,quebra_pct:pct(qT),inventario:iLoss,descontos:dT,rebaixa:rT,abatimento:abat.total,consolidado:total,consolidado_pct:pct(total),venda:vT,dif_meta:pct(total)-meta};
+    var rede={regional:'REDE',quebra:qT,quebra_pct:pct(qT),inventario:iLoss,descontos:dT,rebaixa:rT,abatimento:abat.total,consolidado:total,consolidado_pct:pct(total),venda:vT,desc_total:fdAll.reduce(function(s,r){return s+(r[4]||0);},0),dif_meta:pct(total)-meta};
     // Motivos
     var mAgg=agg(fq,6,7), mCnt=cntAgg(fq,6);
     var motivos=Object.entries(mAgg).map(function(e){var mi=parseInt(e[0]);return {motivo:D.mq[mi]||'',quebra:e[1],qtd:mCnt[mi]||0,pct_venda:pct(e[1]),pct_quebra:qT?e[1]/qT*100:0};}).sort(function(a,b){return b.quebra-a.quebra;});
@@ -1841,34 +1841,39 @@ function reuniaoExport(){
       var ab=(abat.byL&&abat.byL[li])||0;
       var v=fv.filter(function(r){return r[1]===li;}).reduce(function(s,r){return s+(r[3]||0);},0);
       var tot=q+inv+d+rb-ab;
-      lojas.push({regional:D.r[ri]||'',loja:nome,quebra:q,quebra_pct:v?q/v*100:0,inventario:inv,descontos:d,rebaixa:rb,abatimento:ab,consolidado:tot,consolidado_pct:v?tot/v*100:0,venda:v});
+      lojas.push({regional:D.r[ri]||'',loja:nome,quebra:q,quebra_pct:v?q/v*100:0,inventario:inv,descontos:d,rebaixa:rb,abatimento:ab,consolidado:tot,consolidado_pct:v?tot/v*100:0,venda:v,desc_total:fdAll.filter(function(r){return r[1]===li;}).reduce(function(s,r){return s+(r[4]||0);},0)});
     });
     lojas.sort(function(a,b){return (b.consolidado_pct||0)-(a.consolidado_pct||0);});
     // Comparativo mensal (total e por regional)
     function comp(ri){
+      // Série mensal completa (ignora o filtro de data) com os demais filtros; médias pelo período e pelo ano.
+      var sv=E.ini,sf=E.fim; E.ini='';E.fim='';
+      var aq=filtrar(D.q); if(E.mq.length)aq=aq.filter(function(r){return E.mq.indexOf(r[6])>=0;});
+      var ad=filtrar(D.d).filter(function(r){return isDP(r[6])||isPV(r[6]);}), ai=filtrar(D.i), ar=filtrar(D.rb), av=filtrarV();
       var abM=abatMensal(), col=ri==null?null:abatColeta();
+      E.ini=sv;E.fim=sf;
+      var ik=sv?mk(sv):'', fk=sf?mk(sf):'';
+      var sm=function(a,m,c){return a.filter(function(x){return mk(x[0])===m&&(ri==null||x[2]===ri);}).reduce(function(s,x){return s+(x[c]||0);},0);};
       var meses=MO.map(function(m){
-        var q=fq.filter(function(x){return mk(x[0])===m&&(ri==null||x[2]===ri);}).reduce(function(s,x){return s+(x[7]||0);},0);
-        var inv=invContrib(fi.filter(function(x){return mk(x[0])===m&&(ri==null||x[2]===ri);}).reduce(function(s,x){return s+(x[6]||0);},0));
-        var d=fd.filter(function(x){return mk(x[0])===m&&(ri==null||x[2]===ri);}).reduce(function(s,x){return s+(x[4]||0);},0);
-        var rb=fr.filter(function(x){return mk(x[0])===m&&(ri==null||x[2]===ri);}).reduce(function(s,x){return s+(x[7]||0);},0);
+        var q=sm(aq,m,7), inv=invContrib(sm(ai,m,6)), d=sm(ad,m,4), rb=sm(ar,m,7), v=sm(av,m,3);
+        var val=aq.filter(function(x){return mk(x[0])===m&&(ri==null||x[2]===ri)&&x[6]===vIdx;}).reduce(function(s,x){return s+(x[7]||0);},0);
         var ab=ri==null?(abM[m]||0):0;
         if(ri!=null){
           ab=col.sac.concat(col.contam).filter(function(x){return mk(x.d)===m&&x.r[2]===ri;}).reduce(function(s,x){return s+x.val;},0)
             +col.verba.filter(function(x){return mk(x.d)===m&&redeIdx(x.li)===ri;}).reduce(function(s,x){return s+x.val;},0);
         }
-        var v=fv.filter(function(x){return mk(x[0])===m&&(ri==null||x[2]===ri);}).reduce(function(s,x){return s+(x[3]||0);},0);
-        var tot=q+inv+d+rb-ab;
-        return {mes:m,quebra:q,inventario:inv,descontos:d,rebaixa:rb,abatimento:ab,consolidado:tot,venda:v,consolidado_pct:v?tot/v*100:0};
+        var c=q+inv+d+rb-ab;
+        return {mes:m,quebra:q,quebra_pct:v?q/v*100:0,inventario:inv,descontos:d,rebaixa:rb,abatimento:ab,validade:val,consolidado:c,venda:v,consolidado_pct:v?c/v*100:0,no_periodo:(!ik||m>=ik)&&(!fk||m<=fk)};
       }).filter(function(x){return x.venda||x.quebra||x.descontos||x.rebaixa||x.inventario||x.abatimento;});
-      var vv=meses.reduce(function(s,x){return s+x.venda;},0), cc=meses.reduce(function(s,x){return s+x.consolidado;},0);
-      return {meses:meses,media_rs:meses.length?cc/meses.length:0,media_pct:vv?cc/vv*100:0,dif_meta:(vv?cc/vv*100:0)-meta};
+      var ag=function(arr){var vv=arr.reduce(function(s,x){return s+x.venda;},0),cc=arr.reduce(function(s,x){return s+x.consolidado;},0);return {rs:arr.length?cc/arr.length:0,pct:vv?cc/vv*100:0};};
+      var a=ag(meses.filter(function(x){return x.no_periodo;})), b=ag(meses.filter(function(x){return !fk||(x.mes.slice(0,4)===fk.slice(0,4)&&x.mes<=fk);}));
+      return {meses:meses,media_rs:a.rs,media_pct:a.pct,dif_meta:a.pct-meta,media_ano_rs:b.rs,media_ano_pct:b.pct,dif_meta_ano:b.pct-meta};
     }
-    var compTotal=comp(null), compReg=redes.map(function(ri){var c=comp(ri);return {regional:D.r[ri],meses:c.meses,media_rs:c.media_rs,media_pct:c.media_pct,dif_meta:c.dif_meta};});
+    var compTotal=comp(null), compReg=redes.map(function(ri){var c=comp(ri);return {regional:D.r[ri],meses:c.meses,media_rs:c.media_rs,media_pct:c.media_pct,dif_meta:c.dif_meta,media_ano_rs:c.media_ano_rs,media_ano_pct:c.media_ano_pct,dif_meta_ano:c.dif_meta_ano};});
     var ini=E.ini||'',fim=E.fim||'',mode=(ini&&fim)?(mk(ini)===mk(fim)?'mes':'intervalo'):'todos';
     var label=mode==='mes'?ML[mk(ini)]+'/'+ini.slice(0,4):mode==='intervalo'?fmtD(ini)+' a '+fmtD(fim):'Todo o período';
     var pack={
-      schema:'dogsday.reuniao.v1',version:1,source:'prevencao',generated_at:new Date().toISOString(),data_ate:maxData(D.q),
+      schema:'dogsday.reuniao.v1',version:2,source:'prevencao',generated_at:new Date().toISOString(),data_ate:maxData(D.q),
       period:{mode:mode,ini:ini,fim:fim,label:label},meta:meta,
       filters:{redes:E.rede.map(function(i){return D.r[i];}),lojas:E.loja.map(function(i){return D.l[i];}),canais:E.canal.map(function(i){return D.cn[i];}),motivos_quebra:E.mq.map(function(i){return D.mq[i];}),motivos_desconto:E.md.map(function(i){return D.md[i];})},
       target:(E.rede.length&&E.rede.length<D.r.length)||E.loja.length?'regional':'diretoria',
