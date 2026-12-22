@@ -1825,6 +1825,10 @@ function reuniaoExport(){
     var pMap={};
     fvq.forEach(function(r){if(r[4]>=0){if(!pMap[r[4]])pMap[r[4]]={qtd:0,valor:0};pMap[r[4]].qtd+=(r[5]||0);pMap[r[4]].valor+=(r[7]||0);}});
     var validade=Object.entries(pMap).map(function(e){return {item:D.p[parseInt(e[0])]||'',qtd:e[1].qtd,quebra:e[1].valor,acao:'',regional_acao:''};}).sort(function(a,b){return b.quebra-a.quebra;}).slice(0,10);
+    // Top validade por loja
+    var vLojMap={};
+    fvq.forEach(function(r){ if(r[4]>=0){ var li=r[1]; if(!vLojMap[li])vLojMap[li]={loja:D.l[li]||'',regional:D.r[redeIdx(li)]||'',itens:{},total:0}; var o=vLojMap[li]; if(!o.itens[r[4]])o.itens[r[4]]={item:D.p[r[4]]||'',qtd:0,quebra:0}; o.itens[r[4]].qtd+=(r[5]||0); o.itens[r[4]].quebra+=(r[7]||0); o.total+=(r[7]||0); } });
+    var validadeLojas=Object.keys(vLojMap).map(function(k){var o=vLojMap[k]; return {loja:o.loja,regional:o.regional,total:o.total,itens:Object.keys(o.itens).map(function(p){return o.itens[p];}).sort(function(a,b){return b.quebra-a.quebra;}).slice(0,10)};}).sort(function(a,b){return b.total-a.total;});
     // Fornecedores
     var fAgg=agg(fq.filter(function(r){return r[8]>=0;}),8,7);
     var fornecedores=Object.entries(fAgg).map(function(e){var fi2=parseInt(e[0]);return {fornecedor:D.f[fi2]||'',qtd:fq.filter(function(r){return r[8]===fi2;}).length,quebra:e[1],pct_quebra:qT?e[1]/qT*100:0};}).sort(function(a,b){return b.quebra-a.quebra;}).slice(0,10);
@@ -1878,7 +1882,7 @@ function reuniaoExport(){
       filters:{redes:E.rede.map(function(i){return D.r[i];}),lojas:E.loja.map(function(i){return D.l[i];}),canais:E.canal.map(function(i){return D.cn[i];}),motivos_quebra:E.mq.map(function(i){return D.mq[i];}),motivos_desconto:E.md.map(function(i){return D.md[i];})},
       target:(E.rede.length&&E.rede.length<D.r.length)||E.loja.length?'regional':'diretoria',
       resultado:{total:rede,regionais:regionais},
-      motivos:motivos,top_validade:validade,fornecedores:fornecedores,lojas:lojas,
+      motivos:motivos,top_validade:validade,top_validade_lojas:validadeLojas,fornecedores:fornecedores,lojas:lojas,
       comparativo:{total:compTotal,regionais:compReg}
     };
     var blob=new Blob([JSON.stringify(pack,null,2)],{type:'application/json'});
