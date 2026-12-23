@@ -115,7 +115,7 @@ tbody tr:hover{background:#f7f9fc}tbody tr:nth-child(even){background:#fafbfc}
 <button class="btn btn-r" onclick="resetar()">Limpar</button>
 <button class="btn btn-g" onclick="csvExport()">Exportar CSV</button>
 <button class="btn btn-g" onclick="reuniaoExport()" title="Baixar um JSON com os números deste filtro para importar na aba Reunião do site de visitas">Exportar reunião</button>
-<div style="margin-left:auto;display:flex;align-items:center;gap:8px"><span id="hdrUser" style="font-size:11px;font-weight:700;color:var(--b1)"></span><button class="btn btn-g" onclick="irMobile()" title="Abrir a versão para celular">📱 Versão mobile</button><button class="btn btn-r" onclick="logout()">Sair</button></div>
+<div style="margin-left:auto;display:flex;align-items:center;gap:8px"><span id="hdrUser" style="font-size:11px;font-weight:700;color:var(--b1)"></span><button class="btn btn-g" onclick="irVisitas()" title="Abrir o portal de visitas e checklist já logado">📋 Visitas</button><button class="btn btn-g" onclick="irMobile()" title="Abrir a versão para celular">📱 Versão mobile</button><button class="btn btn-r" onclick="logout()">Sair</button></div>
 </div>
 <div class="tbar">
 <button class="tb act" data-tab="tabQ">Quebras</button>
@@ -544,6 +544,7 @@ function startSession(user){
   startCloud();
 }
 function logout(){try{sessionStorage.removeItem('dogsUser');}catch(e){}if(sb&&sb.auth&&sb.auth.signOut){sb.auth.signOut();}location.reload();}
+function irVisitas(){try{localStorage.setItem('pref_view','desktop');}catch(e){}location.href='index_visitas.html';}
 function irMobile(){try{localStorage.setItem('pref_view','mobile');}catch(e){}location.href='resumo.html';}
 // Aplica o escopo do usu\u00e1rio (trava rede/loja conforme perfil)
 function applyScope(){
