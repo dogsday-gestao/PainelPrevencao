@@ -578,7 +578,7 @@ function startSession(user){
   startCloud();
 }
 function logout(){try{sessionStorage.removeItem('dogsUser');}catch(e){}if(sb&&sb.auth&&sb.auth.signOut){sb.auth.signOut();}location.reload();}
-function irVisitas(){try{localStorage.setItem('pref_view','desktop');}catch(e){}location.href='index_visitas.html';}
+function irVisitas(){try{localStorage.setItem('pref_view','desktop');}catch(e){}location.href='https://dogsday-gestao.github.io/portal-dogs-day/';}
 function irMobile(){try{localStorage.setItem('pref_view','mobile');}catch(e){}location.href='resumo.html';}
 // Aplica o escopo do usu\u00e1rio (trava rede/loja conforme perfil)
 function applyScope(){
